@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Attendance — IITK</title>
+<script src="https://unpkg.com/jsqr/dist/jsQR.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #161a24;
+    --border: #252b3b;
+    --accent: #4f8ef7;
+    --accent-dim: #1e3a6e;
+    --green: #22c55e;
+    --green-dim: #14532d;
+    --red: #ef4444;
+    --red-dim: #450a0a;
+    --yellow: #eab308;
+    --yellow-dim: #422006;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --mono: 'JetBrains Mono', 'Fira Code', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .logo {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 14px;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+
+  header h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; }
+  header p { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+  .badge {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 0;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 32px 24px;
+    gap: 24px;
+  }
+
+  .scanner-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .panel-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  /* Camera view */
+  .camera-wrapper {
+    position: relative;
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    aspect-ratio: 4/3;
+  }
+
+  #video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .scan-frame {
+    width: 200px; height: 200px;
+    position: relative;
+  }
+
+  .scan-frame::before, .scan-frame::after,
+  .scan-frame span::before, .scan-frame span::after {
+    content: '';
+    position: absolute;
+    width: 28px; height: 28px;
+    border-color: var(--accent);
+    border-style: solid;
+  }
+  .scan-frame::before { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+  .scan-frame::after  { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+  .scan-frame span::before { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+  .scan-frame span::after  { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+
+  .scan-line {
+    position: absolute;
+    left: 10px; right: 10px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan 2s ease-in-out infinite;
+    top: 0;
+  }
+
+  @keyframes scan {
+    0%   { top: 10px; opacity: 1; }
+    50%  { top: 185px; opacity: 1; }
+    100% { top: 10px; opacity: 1; }
+  }
+
+  .camera-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .camera-placeholder svg { opacity: 0.3; }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: opacity 0.15s, transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+  .btn-danger { background: var(--red-dim); color: var(--red); border: 1px solid #7f1d1d; }
+
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .divider::before, .divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .upload-area {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+  .upload-area:hover, .upload-area.drag-over {
+    border-color: var(--accent);
+    background: rgba(79,142,247,0.04);
+  }
+  .upload-area input[type=file] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .upload-area p { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .upload-area strong { font-size: 14px; color: var(--text); }
+
+  /* Right panel */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* Result card */
+  .result-card {
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 20px;
+    background: var(--surface);
+    min-height: 140px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    transition: border-color 0.3s;
+  }
+
+  .result-card.success { border-color: var(--green); background: rgba(34,197,94,0.05); }
+  .result-card.error   { border-color: var(--red);   background: rgba(239,68,68,0.05); }
+  .result-card.warning { border-color: var(--yellow); background: rgba(234,179,8,0.05); }
+
+  .result-icon {
+    font-size: 28px;
+    margin-bottom: 10px;
+  }
+
+  .result-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .result-card.success .result-title { color: var(--green); }
+  .result-card.error .result-title   { color: var(--red); }
+  .result-card.warning .result-title { color: var(--yellow); }
+
+  .result-sub {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .roll-badge {
+    display: inline-flex;
+    margin-top: 10px;
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    letter-spacing: 2px;
+  }
+
+  .idle-state {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.8;
+  }
+
+  /* Stats panel */
+  .stats-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .stats-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .stats-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .total-count {
+    font-family: var(--mono);
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .total-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .roll-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+
+  .roll-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .empty-rolls {
+    font-size: 13px;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .btn-export {
+    width: 100%;
+    padding: 10px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: color 0.2s, border-color 0.2s;
+    font-family: inherit;
+  }
+  .btn-export:hover { color: var(--text); border-color: var(--accent); }
+
+  /* QR raw text */
+  .qr-raw {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-top: 10px;
+    word-break: break-all;
+    max-height: 60px;
+    overflow-y: auto;
+  }
+
+  canvas { display: none; }
+
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; padding: 16px; }
+    .right-panel { order: -1; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">IIT</div>
+  <div>
+    <h1>QR Attendance System</h1>
+    <p>IITK · Roll 240001–250400</p>
+  </div>
+  <div class="badge">JS-A2</div>
+</header>
+
+<main>
+  <div class="scanner-panel">
+    <div>
+      <div class="panel-title">Live Camera Scanner</div>
+      <div class="camera-wrapper">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="scan-overlay" id="scanOverlay">
+          <div class="scan-frame">
+            <span></span>
+            <div class="scan-line"></div>
+          </div>
+        </div>
+        <div class="camera-placeholder" id="cameraPlaceholder">
+          <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/>
+            <path d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/>
+          </svg>
+          Camera not started
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-primary" id="startBtn" onclick="startCamera()">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="10,8 16,12 10,16"/></svg>
+        Start Camera
+      </button>
+      <button class="btn btn-danger" id="stopBtn" onclick="stopCamera()" disabled>
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6"/></svg>
+        Stop
+      </button>
+    </div>
+
+    <div class="divider">or upload a photo</div>
+
+    <div class="upload-area" id="uploadArea">
+      <input type="file" accept="image/*" id="fileInput" onchange="handleFileUpload(event)">
+      <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto;opacity:0.4">
+        <path d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+      </svg>
+      <strong>Drop image here or click to upload</strong>
+      <p>JPG, PNG, WebP — photo of IITK ID card</p>
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <!-- Result -->
+    <div>
+      <div class="panel-title">Scan Result</div>
+      <div class="result-card" id="resultCard">
+        <div class="idle-state">
+          Point the camera at a student's<br>IITK ID card QR code,<br>or upload a photo.
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-card">
+      <div class="stats-header">
+        <div class="stats-title">Attendance Today</div>
+        <button class="btn btn-secondary" style="flex:0;padding:6px 12px;font-size:12px" onclick="resetAttendance()">Reset</button>
+      </div>
+      <div class="total-count" id="totalCount">0</div>
+      <div class="total-label">students marked present</div>
+      <div class="roll-list" id="rollList">
+        <span class="empty-rolls">No attendance yet</span>
+      </div>
+    </div>
+
+    <button class="btn-export" onclick="exportCSV()">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+      Export CSV
+    </button>
+  </div>
+</main>
+
+<canvas id="canvas"></canvas>
+
+<script>
+// ─── State ──────────────────────────────────────────────────────────────────
+let store = {};
+let stream = null;
+let scanInterval = null;
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// Load from localStorage
+try { store = JSON.parse(localStorage.getItem('qr_attendance') || '{}'); } catch { store = {}; }
+
+function saveStore() { localStorage.setItem('qr_attendance', JSON.stringify(store)); }
+
+// ─── Parser logic ────────────────────────────────────────────────────────────
+function extractRollNumber(qrString) {
+  const matches = qrString.match(/\d{6}/g);
+  if (!matches) return null;
+  return matches[0];
+}
+
+function isRegistered(roll) {
+  const n = Number(roll);
+  return n >= 240001 && n <= 250400;
+}
+
+function markPresent(roll) {
+  if (store[roll]) return { success: false, reason: 'already_marked', timestamp: store[roll] };
+  store[roll] = new Date().toISOString();
+  saveStore();
+  return { success: true };
+}
+
+function getStats() {
+  const rollNumbers = Object.keys(store).sort();
+  return { total: rollNumbers.length, rollNumbers };
+}
+
+// ─── Camera ──────────────────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    video.srcObject = stream;
+    document.getElementById('cameraPlaceholder').style.display = 'none';
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+    scanInterval = setInterval(scanFrame, 300);
+  } catch (e) {
+    showResult('error', '❌ Camera Error', 'Could not access camera. Please allow camera permission or upload a photo instead.', null, null);
+  }
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  clearInterval(scanInterval);
+  video.srcObject = null;
+  document.getElementById('cameraPlaceholder').style.display = 'flex';
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+}
+
+function scanFrame() {
+  if (!video.videoWidth) return;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0);
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+  if (code) {
+    processQR(code.data);
+    stopCamera(); // Stop after successful scan
+  }
+}
+
+// ─── File upload ─────────────────────────────────────────────────────────────
+function handleFileUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    canvas.width = img.width;
+    canvas.height = img.height;
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' });
+    if (!code) {
+      showResult('error', '❌ No QR Found', 'Could not detect a QR code in the uploaded image. Try a clearer, well-lit photo of the ID card.', null, null);
+      return;
+    }
+    processQR(code.data);
+  };
+  img.src = url;
+}
+
+// Drag & drop
+const uploadArea = document.getElementById('uploadArea');
+uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('drag-over'); });
+uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('drag-over'));
+uploadArea.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadArea.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) { document.getElementById('fileInput').files = e.dataTransfer.files; handleFileUpload({ target: { files: e.dataTransfer.files } }); }
+});
+
+// ─── QR Processing ───────────────────────────────────────────────────────────
+function processQR(qrData) {
+  const roll = extractRollNumber(qrData);
+
+  if (!roll) {
+    showResult('error', '❌ No Roll Number', 'A QR code was found, but no valid roll number (240001–250400) could be extracted.', null, qrData);
+    return;
+  }
+
+  if (!isRegistered(roll)) {
+    showResult('error', '⚠️ Out of Range', `Roll number ${roll} is not in the registered range (240001–250400).`, roll, qrData);
+    return;
+  }
+
+  const result = markPresent(roll);
+
+  if (!result.success) {
+    const ts = new Date(result.timestamp);
+    showResult('warning', '⚠️ Already Marked', `This student was already marked present at ${ts.toLocaleTimeString()}.`, roll, qrData);
+    return;
+  }
+
+  showResult('success', '✅ Marked Present', 'Attendance recorded successfully.', roll, qrData);
+  updateStats();
+}
+
+// ─── UI ──────────────────────────────────────────────────────────────────────
+function showResult(type, title, sub, roll, rawQR) {
+  const card = document.getElementById('resultCard');
+  card.className = `result-card ${type}`;
+
+  let html = `
+    <div class="result-title">${title}</div>
+    <div class="result-sub">${sub}</div>
+  `;
+  if (roll) html += `<div class="roll-badge">${roll}</div>`;
+  if (rawQR) html += `<div class="qr-raw">${escapeHtml(rawQR)}</div>`;
+
+  card.innerHTML = html;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function updateStats() {
+  const { total, rollNumbers } = getStats();
+  document.getElementById('totalCount').textContent = total;
+  const list = document.getElementById('rollList');
+  if (rollNumbers.length === 0) {
+    list.innerHTML = '<span class="empty-rolls">No attendance yet</span>';
+  } else {
+    list.innerHTML = rollNumbers.map(r => `<span class="roll-tag">${r}</span>`).join('');
+  }
+}
+
+function resetAttendance() {
+  if (!confirm('Reset all attendance data for today?')) return;
+  store = {};
+  saveStore();
+  updateStats();
+  document.getElementById('resultCard').innerHTML = '<div class="idle-state">Attendance reset.<br>Ready to scan.</div>';
+  document.getElementById('resultCard').className = 'result-card';
+}
+
+function exportCSV() {
+  const { rollNumbers } = getStats();
+  if (!rollNumbers.length) { alert('No attendance data to export.'); return; }
+  const rows = ['Roll Number,Timestamp', ...rollNumbers.map(r => `${r},${store[r]}`)];
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `attendance_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+}
+
+// Init
+updateStats();
+</script>
+</body>
+</html>
